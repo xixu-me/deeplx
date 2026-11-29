@@ -62,10 +62,10 @@ function checkPrerequisites() {
 
   // Check Node.js version
   const nodeVersion = process.version;
-  const majorVersion = parseInt(nodeVersion.slice(1).split(".")[0]);
+  const [majorVersion, minorVersion] = process.versions.node.split(".").map(Number);
 
-  if (majorVersion < 18) {
-    log(`❌ Node.js ${nodeVersion} detected. Node.js 18+ is required.`, "red");
+  if (majorVersion < 22 || (majorVersion === 22 && minorVersion < 12)) {
+    log(`❌ Node.js ${nodeVersion} detected. Node.js 22.12+ is required.`, "red");
     log("Please upgrade Node.js and try again.", "yellow");
     return false;
   }

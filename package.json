@@ -1,19 +1,19 @@
 {
   "author": "xixu-me",
   "dependencies": {
-    "hono": "^4.13.16"
+    "hono": "^4.13.23"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20260814.1",
+    "@cloudflare/workers-types": "^5.20261129.1",
     "@types/jest": "^30.0.0",
-    "@types/node": "^26.2.0",
-    "jest": "^30.4.2",
-    "ts-jest": "^29.4.12",
+    "@types/node": "^26.6.11",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
     "typescript": "^5.9.3",
-    "wrangler": "^4.156.0"
+    "wrangler": "^4.169.1"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.12.0"
   },
   "license": "MIT",
   "main": "src/index.ts",
@@ -34,11 +34,11 @@
     "test:ci": "jest --coverage --ci --watchAll=false",
     "test:coverage": "jest --coverage",
     "test:debug": "jest --detectOpenHandles --forceExit",
-    "test:integration": "jest --testPathPattern=tests/integration",
-    "test:performance": "jest --testPathPattern=tests/performance",
+    "test:integration": "jest --testPathPatterns=tests/integration",
+    "test:performance": "jest --testPathPatterns=tests/performance",
     "test:runner": "node scripts/test-runner.js",
     "test:setup": "node scripts/setup-tests.js",
-    "test:unit": "jest --testPathPattern=tests/lib",
+    "test:unit": "jest --testPathPatterns=tests/lib",
     "test:verbose": "jest --verbose",
     "test:watch": "jest --watch"
   },
@@ -48,6 +48,7 @@
     "sharp": "^0.35.4",
     "js-yaml": "^4.3.2",
     "minimatch": "^11.0.4",
-    "deepmerge": "4.1.2"
+    "deepmerge": "4.1.2",
+    "glob": "^14.0.2"
   }
 }

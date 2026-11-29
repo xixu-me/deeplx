@@ -52,11 +52,11 @@ function runCommand(command, description, options = {}) {
 
 function checkNodeVersion() {
   const nodeVersion = process.version;
-  const majorVersion = parseInt(nodeVersion.slice(1).split(".")[0]);
+  const [majorVersion, minorVersion] = process.versions.node.split(".").map(Number);
 
-  if (majorVersion < 18) {
+  if (majorVersion < 22 || (majorVersion === 22 && minorVersion < 12)) {
     log(
-      `⚠️  Node.js ${nodeVersion} detected. Node.js 18+ is recommended.`,
+      `⚠️  Node.js ${nodeVersion} detected. Node.js 22.12+ is recommended.`,
       "yellow"
     );
     return false;
@@ -186,7 +186,7 @@ function main() {
 
   // Check prerequisites
   if (!checkNodeVersion()) {
-    log("Please upgrade to Node.js 18 or higher and try again.", "red");
+    log("Please upgrade to Node.js 22.12 or higher and try again.", "red");
     process.exit(1);
   }
 
