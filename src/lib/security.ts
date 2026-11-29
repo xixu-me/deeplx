@@ -22,7 +22,7 @@ const SECURITY_HEADERS = {
 const CORS_CONFIG = {
   "Access-Control-Allow-Origin": "*", // Consider restricting in production
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -72,12 +72,12 @@ export function validateLanguageCode(langCode: string): string | null {
   // Check if language code matches expected pattern (alphanumeric and hyphens only)
   const normalized = langCode.toLowerCase().trim();
 
-  if (normalized.length < 2 || normalized.length > 5) {
+  if (normalized.length < 2 || normalized.length > 12) {
     return null;
   }
 
   // Only allow valid language code characters
-  if (!/^[a-z0-9-]+$/.test(normalized)) {
+  if (!/^[a-z0-9]{2,5}(?:-[a-z0-9]{2,8})*$/.test(normalized)) {
     return null;
   }
 

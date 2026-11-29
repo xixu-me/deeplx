@@ -19,11 +19,7 @@ describe("Performance Tests", () => {
         ok: true,
         json: () =>
           Promise.resolve({
-            result: {
-              texts: [{ text: "你好世界" }],
-              lang: "ZH",
-            },
-            id: 12345,
+            translations: [{ text: "你好世界", detected_source_language: "en" }],
           }),
       });
 
@@ -111,11 +107,7 @@ describe("Performance Tests", () => {
         ok: true,
         json: () =>
           Promise.resolve({
-            result: {
-              texts: [{ text: "你好世界" }],
-              lang: "ZH",
-            },
-            id: 12345,
+            translations: [{ text: "你好世界", detected_source_language: "en" }],
           }),
       });
 
@@ -179,11 +171,7 @@ describe("Performance Tests", () => {
           ok: true,
           json: () =>
             Promise.resolve({
-              result: {
-                texts: [{ text: "你好世界" }],
-                lang: "ZH",
-              },
-              id: 12345,
+              translations: [{ text: "你好世界", detected_source_language: "en" }],
             }),
         });
 
@@ -216,11 +204,7 @@ describe("Performance Tests", () => {
         ok: true,
         json: () =>
           Promise.resolve({
-            result: {
-              texts: [{ text: "你好世界" }],
-              lang: "ZH",
-            },
-            id: 12345,
+            translations: [{ text: "你好世界", detected_source_language: "en" }],
           }),
       });
 

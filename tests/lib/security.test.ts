@@ -41,7 +41,7 @@ describe("Security Module", () => {
         "GET, POST, OPTIONS"
       );
       expect(result.headers.get("Access-Control-Allow-Headers")).toBe(
-        "Content-Type, Authorization"
+        "Content-Type, Authorization, X-API-Key"
       );
       expect(result.headers.get("Access-Control-Max-Age")).toBe("86400");
     });
@@ -84,6 +84,7 @@ describe("Security Module", () => {
       expect(validateLanguageCode("EN")).toBe("en");
       expect(validateLanguageCode("zh-CN")).toBe("zh-cn");
       expect(validateLanguageCode("pt-BR")).toBe("pt-br");
+      expect(validateLanguageCode("zh-Hans")).toBe("zh-hans");
     });
 
     it("should reject invalid language codes", () => {

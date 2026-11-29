@@ -4,18 +4,14 @@
 
 import {
   buildRequestBody,
-  isRetryableDeepLError,
-  normalizeDeepLErrorCode,
   normalizeLanguageCode,
   query,
 } from "../../src/lib/query";
 
 describe("Query Module", () => {
-  let mockEnv: Env;
   let mockFetch: jest.MockedFunction<typeof fetch>;
 
   beforeEach(() => {
-    mockEnv = createMockEnv();
     mockFetch = jest.fn();
     global.fetch = mockFetch;
   });
@@ -44,17 +40,6 @@ describe("Query Module", () => {
     });
   });
 
-  it("should normalize XDPL rate-limit error codes", () => {
-    expect(normalizeDeepLErrorCode(1042911)).toBe(429);
-    expect(normalizeDeepLErrorCode(1156049)).toBe(1156049);
-  });
-
-  it("should fall back immediately on rate limits", () => {
-    expect(isRetryableDeepLError({ code: 429, upstream: true })).toBe(false);
-    expect(isRetryableDeepLError({ code: 429 })).toBe(true);
-    expect(isRetryableDeepLError({ status: 503 })).toBe(true);
-  });
-
   describe("buildRequestBody", () => {
     it("should build valid request body", () => {
       const params = {
@@ -66,24 +51,18 @@ describe("Query Module", () => {
       const body = buildRequestBody(params);
       const parsed = JSON.parse(body);
 
-      expect(parsed.jsonrpc).toBe("2.0");
-      expect(parsed.method).toBe("LMT_handle_texts");
-      expect(parsed.params.texts[0].text).toBe("Hello world");
-      expect(parsed.params.lang.source_lang_user_selected).toBe("EN");
-      expect(parsed.params.lang.target_lang).toBe("ZH");
+      expect(parsed).toEqual({ text: ["Hello world"], source_lang: "en", target_lang: "zh" });
     });
 
-    it("should handle method spacing based on ID", () => {
-      const params = {
-        text: "Test text",
-        source_lang: "en",
-        target_lang: "zh",
-      };
-
-      const body = buildRequestBody(params);
-
-      // Should contain either "method": or "method" :
-      expect(body).toMatch(/"method"\s*:\s*"/);
+    it.each([
+      ["RU-RU", "ru"],
+      ["EN-GB", "en-GB"],
+      ["pt-br", "pt-BR"],
+      ["zh-Hans", "zh-Hans"],
+      ["zh-TW", "zh-Hant"],
+    ])("normalizes a target of %s to %s without sending auto source", (target_lang, expected) => {
+      const body = buildRequestBody({ text: "Hello", source_lang: "AUTO", target_lang });
+      expect(JSON.parse(body)).toEqual({ text: ["Hello"], target_lang: expected });
     });
 
     it("should throw error for invalid parameters", () => {
@@ -113,11 +92,7 @@ describe("Query Module", () => {
 
     it("should handle successful translation", async () => {
       const mockResponse = {
-        result: {
-          texts: [{ text: "你好世界" }],
-          lang: "ZH",
-        },
-        id: 12345,
+        translations: [{ text: "你好世界", detected_source_language: "en" }],
       };
 
       mockFetch.mockResolvedValueOnce({
@@ -134,29 +109,30 @@ describe("Query Module", () => {
       expect(result).toBeValidTranslationResponse();
       expect(result.code).toBe(200);
       expect(result.data).toBe("你好世界");
+      expect(result.source_lang).toBe("EN");
+      expect(mockFetch).toHaveBeenCalledWith(
+        "https://oneshot-free.www.deepl.com/v1/translate",
+        expect.objectContaining({
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "None" },
+        })
+      );
     });
 
-    it("should handle API errors", async () => {
-      const mockErrorResponse = {
-        error: {
-          code: 1156049,
-          message: "Invalid request format",
-        },
-      };
+    it("does not retry an upstream rate limit", async () => {
+      mockFetch.mockResolvedValueOnce(new Response(null, { status: 429 }));
+      const result = await query({ text: "Hello", source_lang: "auto", target_lang: "de" });
+      expect(result.code).toBe(429);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
 
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockErrorResponse),
-      } as any);
-
-      const result = await query({
-        text: "Hello world",
-        source_lang: "en",
-        target_lang: "zh",
-      });
-
-      expect(result).toBeValidErrorResponse();
-      expect(result.code).toBeGreaterThanOrEqual(400);
+    it("rejects the old JSON-RPC upgrade response instead of caching it as a translation", async () => {
+      mockFetch.mockImplementation(async () => Response.json({
+        result: { texts: [{ text: "You're using an older version of DeepL." }] },
+      }));
+      const result = await query({ text: "Hello", source_lang: "auto", target_lang: "de" });
+      expect(result.code).toBe(502);
+      expect(result.data).toBeNull();
     });
 
     it("should handle network errors", async () => {
@@ -187,11 +163,7 @@ describe("Query Module", () => {
 
     it("should use proxy when provided", async () => {
       const mockResponse = {
-        result: {
-          texts: [{ text: "你好世界" }],
-          lang: "ZH",
-        },
-        id: 12345,
+        translations: [{ text: "你好世界", detected_source_language: "en" }],
       };
 
       mockFetch.mockResolvedValueOnce({

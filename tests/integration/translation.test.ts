@@ -20,11 +20,7 @@ describe("Translation Integration Tests", () => {
         ok: true,
         json: () =>
           Promise.resolve({
-            result: {
-              texts: [{ text: "你好世界" }],
-              lang: "ZH",
-            },
-            id: 12345,
+            translations: [{ text: "你好世界", detected_source_language: "en" }],
           }),
       });
 
@@ -41,7 +37,7 @@ describe("Translation Integration Tests", () => {
 
       expect(result.code).toBe(200);
       expect(result.data).toBe("你好世界");
-      expect(result.source_lang).toBe("ZH");
+      expect(result.source_lang).toBe("EN");
       expect(result.target_lang).toBe("ZH");
     });
 
@@ -56,7 +52,7 @@ describe("Translation Integration Tests", () => {
 
       const result = await checkCombinedRateLimit(
         `blocked-client-${Date.now()}`,
-        "https://www2.deepl.com/jsonrpc",
+        "",
         mockEnv
       );
 
@@ -85,8 +81,8 @@ describe("Translation Integration Tests", () => {
       expect(result).toEqual(cachedEntry);
     });
 
-    it("should handle proxy selection and failover", async () => {
-      // Mock first proxy failure, second proxy success
+    it("should retry a temporary network failure", async () => {
+      // Mock a network failure followed by a successful response
       global.fetch = jest
         .fn()
         .mockRejectedValueOnce(new TypeError("fetch failed"))
@@ -94,11 +90,7 @@ describe("Translation Integration Tests", () => {
           ok: true,
           json: () =>
             Promise.resolve({
-              result: {
-                texts: [{ text: "你好世界" }],
-                lang: "ZH",
-              },
-              id: 12345,
+              translations: [{ text: "你好世界", detected_source_language: "en" }],
             }),
         });
 
@@ -157,11 +149,7 @@ describe("Translation Integration Tests", () => {
           ok: true,
           json: () =>
             Promise.resolve({
-              result: {
-                texts: [{ text: "你好世界" }],
-                lang: "ZH",
-              },
-              id: 12345,
+              translations: [{ text: "你好世界", detected_source_language: "en" }],
             }),
         });
 
@@ -187,11 +175,7 @@ describe("Translation Integration Tests", () => {
         ok: true,
         json: () =>
           Promise.resolve({
-            result: {
-              texts: [{ text: "你好世界" }],
-              lang: "ZH",
-            },
-            id: 12345,
+            translations: [{ text: "你好世界", detected_source_language: "en" }],
           }),
       });
 

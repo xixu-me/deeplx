@@ -74,17 +74,21 @@ export function getClientIP(request: Request): string {
  * Implements two-level caching: in-memory cache and Cloudflare KV storage
  * @param clientIP The client IP address to check
  * @param env Environment bindings containing KV namespaces
+ * @param useProxyCapacity Whether the request uses proxy capacity
  * @returns Promise<boolean> - True if request is allowed, false if rate limited
  */
 export async function checkRateLimit(
   clientIP: string,
-  env: Env
+  env: Env,
+  useProxyCapacity = true
 ): Promise<boolean> {
   const key = `rate_limit:${clientIP}`;
   const now = Date.now();
 
   try {
-    const rateLimits = getDynamicRateLimits(env);
+    const rateLimits = useProxyCapacity
+      ? getDynamicRateLimits(env)
+      : calculateDynamicRateLimits(0);
     const maxTokens = rateLimits.TOKENS_PER_MINUTE;
 
     // Check in-memory cache
@@ -194,7 +198,7 @@ function cleanupCacheIfNeeded(): void {
  * Combined rate limit check for both client and proxy backend limits
  * Provides comprehensive rate limiting across multiple dimensions
  * @param clientIP - The client IP address to check
- * @param endpoint - The endpoint URL to check (null for direct requests)
+ * @param endpoint - The proxy URL to check (empty for direct requests)
  * @param env - Environment bindings containing KV namespaces
  * @returns Promise<RateLimitResult> - Object indicating if request is allowed and reason if not
  */
@@ -207,13 +211,13 @@ export async function checkCombinedRateLimit(
   cleanupCacheIfNeeded();
 
   // First check client rate limit
-  const clientAllowed = await checkRateLimit(clientIP, env);
+  const clientAllowed = await checkRateLimit(clientIP, env, Boolean(endpoint));
   if (!clientAllowed) {
     return { allowed: false, reason: "Client rate limit exceeded" };
   }
 
   // If endpoint exists, check proxy rate limit
-  if (endpoint && endpoint !== "https://www2.deepl.com/jsonrpc") {
+  if (endpoint) {
     const proxyAllowed = await checkProxyRateLimit(endpoint, env);
     if (!proxyAllowed) {
       return { allowed: false, reason: "Proxy rate limit exceeded" };

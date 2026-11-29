@@ -17,7 +17,7 @@ export const SECURITY_CONFIG = {
   // CORS settings
   CORS_ORIGINS: ["*"], // Restrict in production
   CORS_METHODS: ["GET", "POST", "OPTIONS"],
-  CORS_HEADERS: ["Content-Type", "Authorization"],
+  CORS_HEADERS: ["Content-Type", "Authorization", "X-API-Key"],
 
   // Debug settings
   ENABLE_DEBUG_IN_PRODUCTION: false,

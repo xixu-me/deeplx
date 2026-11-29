@@ -11,6 +11,7 @@ import {
   setCachedTranslation,
 } from "./lib";
 
+import { rejectUnauthorized } from "./lib/apiKey";
 import { PAYLOAD_LIMITS } from "./lib/config";
 import { createErrorResponse } from "./lib/errorHandler";
 import { normalizeLanguageCode } from "./lib/query";
@@ -140,7 +141,7 @@ async function handleTranslation(c: any, provider: "deepl" | "google") {
       sanitizedText,
       normalizedSourceLang,
       normalizedTargetLang,
-      provider
+      provider === "deepl" ? "deepl-v1" : provider
     );
     const cached = await getCachedTranslation(cacheKey, env);
 
@@ -204,6 +205,16 @@ async function handleTranslation(c: any, provider: "deepl" | "google") {
  * Defines all available endpoints and their handlers
  */
 app
+  // Optional API key gate. Registered before every route so an endpoint added
+  // later cannot accidentally end up unauthenticated; a no-op unless API_KEYS
+  // is set.
+  .use("*", async (c, next) => {
+    c.header("Access-Control-Allow-Origin", "*");
+    const unauthorized = rejectUnauthorized(c);
+    if (unauthorized) return unauthorized;
+    await next();
+  })
+
   // Add CORS preflight handling for all routes
   .options("*", (c) => handleCORSPreflight(c))
 
@@ -282,11 +293,6 @@ app
             sanitized_text_length: sanitizedText.length,
             has_source_lang: !!sourceLang,
             has_target_lang: !!targetLang,
-            request_id: parsedBody.id,
-            timestamp: parsedBody.params?.timestamp,
-            method_format: requestBody.includes('"method" : "')
-              ? "spaced"
-              : "normal",
             normalized_source_lang: sourceLang,
             normalized_target_lang: targetLang,
           },

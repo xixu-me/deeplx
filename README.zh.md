@@ -17,16 +17,9 @@
 [![许可证](https://img.shields.io/github/license/xixu-me/deeplx)](./LICENSE)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-orange?logo=cloudflare)](#self-deployment)
 
-DeepLX 是一个专为 Cloudflare Workers 优化的无服务器翻译服务。通过智能代理端点轮换、高级限流算法、缓存和熔断器机制，它比传统翻译 API 接入方式更能避免 HTTP 429 错误，同时带来更低的延迟。当前同时支持 DeepL 和 Google 翻译。
+DeepLX 是运行在 Cloudflare Workers 上的翻译服务，支持 DeepL 和 Google 翻译。服务会缓存译文，并遵守上游服务的速率限制。自部署的 Worker 可以启用 API 密钥认证。
 
-> [!NOTE]
-> 与付费翻译 API 不同，DeepLX 可以免费使用。无需 API 密钥、无需订阅，也没有按量计费。
-
-## 为什么选择 DeepLX
-
-**与付费翻译 API 不同，DeepLX 完全免费使用** - 无需 API 密钥、无订阅费用、无使用限制。只需部署一次，即可享受无限制的翻译请求，无需担心任何费用问题。
-
-## 特性与性能优势
+## 特性
 
 ### 多服务提供商支持
 
@@ -34,41 +27,15 @@ DeepLX 是一个专为 Cloudflare Workers 优化的无服务器翻译服务。�
 - **Google 翻译** (`/google`) - 广泛的语言支持和快速处理
 - **传统兼容性** (`/translate`) - 使用 DeepL 的向后兼容端点
 
-### 性能优势
+### 稳定性
 
-DeepLX 在性能和稳定性方面相较于 DeepL API 有显著提升，以下是基于特定网络环境下的关键指标对比：
-
-| 指标 | DeepL API | DeepLX (预部署实例) |
-|------|-----------|-------------------|
-| 速率限制 | 50 请求/秒 | 80 请求/秒 (8 请求/秒 × 10 代理端点) |
-| 平均网络往返时间 | ~450ms | ~180ms (边缘网络加速) |
-| HTTP 429 错误率 | 10-30% | <1% |
-| 并发支持 | 单端点限制 | 多端点负载均衡 |
-| 地理分布 | 有限 | 全球 330+ 边缘节点 |
-
-#### 核心性能特性
-
-- **更高速率限制**：智能负载均衡，比 DeepL API 支持更高的并发请求
-- **更低延迟**：基于 Cloudflare Workers 的全球边缘网络部署
-- **零冷启动**：无服务器架构，瞬时响应
-- **智能缓存**：双层缓存系统（内存 + KV 存储）减少重复请求
-
-#### 技术优势
-
-- **智能负载均衡**：多个代理端点自动分发请求
-- **动态限流算法**：基于代理数量自动调整速率限制
-- **双层缓存系统**：内存缓存 + KV 存储减少重复请求
-- **熔断器机制**：故障端点自动切换，保证服务连续性
-- **边缘计算**：Cloudflare Workers 全球部署，降低延迟
-
-### 稳定性保障
-
-- **避免 HTTP 429 错误**：通过代理端点轮换和令牌桶算法几乎完全避免限流
-- **熔断器机制**：自动检测故障端点并进行故障转移
-- **指数退避重试**：智能重试机制提高成功率
+- 成功的译文会缓存在内存和 Cloudflare KV 中。
+- DeepL 请求遇到临时网络错误或服务器错误时，会按指数退避重试。
+- DeepL 上游返回限流时，客户端会收到 HTTP 429。
 
 ### 安全特性
 
+- **可选的 API 密钥身份验证**：默认关闭，设置 `API_KEYS` 后启用
 - **输入验证**：全面的参数校验和文本清理
 - **速率限制**：基于客户端 IP 和代理端点的多维度限流
 - **CORS 支持**：灵活的跨域资源共享配置
@@ -109,8 +76,6 @@ graph TB
         end
         
         subgraph "支持系统"
-            ProxyManager[代理管理器<br/>& 负载均衡]
-            CircuitBreaker[熔断器]
             RetryLogic[重试逻辑]
             ErrorHandler[错误处理器]
         end
@@ -125,7 +90,7 @@ graph TB
 
     %% 外部服务
     subgraph "外部翻译 API"
-        DeepLAPI[DeepL JSONRPC API<br/>www2.deepl.com]
+        DeepLAPI[DeepL 翻译端点]
         GoogleAPI[Google 翻译 API<br/>translate.google.com]
         XDPL[XDPL 代理集群<br/>多个 Vercel 实例]
     end
@@ -149,16 +114,15 @@ graph TB
     Cache --> QueryEngine
     Cache --> GoogleService
     
-    QueryEngine --> ProxyManager
+    QueryEngine --> RetryLogic
+    RetryLogic --> DeepLAPI
     GoogleService --> GoogleAPI
+    GoogleService -.-> XDPL
+    XDPL -.-> GoogleAPI
     
-    ProxyManager --> CircuitBreaker
-    CircuitBreaker --> RetryLogic
     RetryLogic --> ErrorHandler
     
     %% 外部 API 连接
-    ProxyManager -.-> XDPL
-    XDPL -.-> DeepLAPI
     
     %% 存储连接
     Cache -.-> CacheKV
@@ -176,7 +140,7 @@ graph TB
     class Client clientClass
     class Router,DeepL,Google,Translate,Debug workerClass
     class CORS,Security,RateLimit,Cache middlewareClass
-    class QueryEngine,GoogleService,ProxyManager,CircuitBreaker,RetryLogic,ErrorHandler serviceClass
+    class QueryEngine,GoogleService,RetryLogic,ErrorHandler serviceClass
     class CacheKV,RateLimitKV,Analytics storageClass
     class DeepLAPI,GoogleAPI,XDPL externalClass
 ```
@@ -396,7 +360,7 @@ except Exception as e:
 
 ### 前置要求
 
-- Node.js 18+
+- Node.js 22.12+
 - Cloudflare Workers 账户
 - Wrangler CLI
 
@@ -450,26 +414,9 @@ npx wrangler dev
 npx wrangler deploy
 ```
 
-## 代理端点部署
+## Google 代理配置
 
-为了获得最佳性能和稳定性，建议部署尽可能多的 [XDPL](https://github.com/xixu-me/XDPL) 代理端点：
-
-### 快速部署 XDPL
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/xixu-me/XDPL)
-
-### 配置代理端点
-
-1. 部署多个 XDPL 实例
-2. 将部署后的 URL 添加到 DeepLX 的 `PROXY_URLS` 环境变量中：
-
-```jsonc
-{
-  "vars": {
-    "PROXY_URLS": "https://your-xdpl-1.vercel.app/jsonrpc,https://your-xdpl-2.vercel.app/jsonrpc,https://your-xdpl-3.vercel.app/jsonrpc,https://your-xdpl-n.vercel.app/jsonrpc"
-  }
-}
-```
+`PROXY_URLS` 可选，填写支持 `/google/translate_a/single` 的代理源地址，用逗号分隔。DeepL 请求直连当前翻译端点。旧配置中的 `/jsonrpc` URL 仅用于提取 Google 请求所需的代理源地址。
 
 ## API 参考
 
@@ -613,6 +560,7 @@ npx wrangler deploy
 |------|------|
 | 200 | 翻译成功 |
 | 400 | 请求参数错误 |
+| 401 | 缺少或无效的 API 密钥（仅在设置 `API_KEYS` 时） |
 | 429 | 请求频率过高 |
 | 500 | 服务器内部错误 |
 | 503 | 服务暂时不可用 |
@@ -624,7 +572,37 @@ npx wrangler deploy
 | 变量名 | 说明 | 默认值 |
 |--------|------|--------|
 | `DEBUG_MODE` | 调试模式开关 | `false` |
-| `PROXY_URLS` | 代理端点列表，逗号分隔 | 无 |
+| `PROXY_URLS` | Google 代理源地址，逗号分隔 | 无 |
+| `API_KEYS` | 接受的 API 密钥，逗号分隔。未设置则不启用身份验证 | 无 |
+
+### 可选的 API 密钥身份验证
+
+DeepLX 默认不需要身份验证，不设置 `API_KEYS` 即保持这一行为。设置该变量后，
+所有端点都需要身份验证。这对部署在公开域名上的自建实例很有用：开放的翻译端点
+等同于任何人都能使用的 API，而这些流量正是导致你的部署被上游服务商限流的原因。
+
+请将密钥存储为 Secret，而不是明文变量：
+
+```bash
+npx wrangler secret put API_KEYS
+```
+
+客户端可以使用以下任一方式提供密钥：
+
+```bash
+curl -X POST https://your-domain.workers.dev/deepl \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Hello, world!", "source_lang": "EN", "target_lang": "ZH"}'
+
+curl -X POST https://your-domain.workers.dev/deepl \
+  -H "X-API-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Hello, world!", "source_lang": "EN", "target_lang": "ZH"}'
+```
+
+支持以逗号分隔的多个密钥，因此可以在不轮换其他客户端密钥的情况下吊销某个客户端。
+未提供有效密钥的请求将收到 HTTP 401。
 
 ### 性能配置
 
@@ -690,9 +668,7 @@ npm run test:coverage
 
 #### 1. HTTP 429 错误仍然频繁出现
 
-- 检查代理端点配置是否正确
-- 增加代理端点数量
-- 调整限流配置
+- 降低请求频率，等待上游限流重置后再试。
 
 #### 2. 翻译结果不准确
 

@@ -17,17 +17,9 @@
 [![License](https://img.shields.io/github/license/xixu-me/deeplx)](./LICENSE)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-orange?logo=cloudflare)](#self-deployment)
 
-DeepLX is a serverless translation service optimized for Cloudflare Workers. Through intelligent proxy endpoint rotation, advanced rate limiting algorithms, caching, and circuit breakers, it avoids HTTP 429 errors more effectively than traditional translation API setups while delivering lower latency. It supports both DeepL and Google Translate.
+DeepLX is a Cloudflare Worker for DeepL and Google translations. It caches translated text and respects the upstream services’ rate limits. You can protect a self-hosted Worker with an optional API key.
 
-
-> [!NOTE]
-> Unlike paid translation APIs, DeepLX is completely free to use. There are no API keys, subscription fees, or usage-based charges.
-
-## Why DeepLX
-
-**Unlike paid translation APIs, DeepLX is completely free to use** - no API keys, no subscription fees, no usage limits. Simply deploy once and enjoy unlimited translation requests without any cost concerns.
-
-## Features & Performance Advantages
+## Features
 
 ### Multi-Provider Support
 
@@ -35,41 +27,15 @@ DeepLX is a serverless translation service optimized for Cloudflare Workers. Thr
 - **Google Translate** (`/google`) - Wide language support and fast processing  
 - **Legacy Compatibility** (`/translate`) - Backward compatible endpoint using DeepL
 
-### Performance Advantages
+### Reliability
 
-DeepLX has significant improvements in performance and stability compared to the DeepL API. Here are key metric comparisons based on specific network environments:
-
-| Metric | DeepL API | DeepLX (Pre-deployed Instance) |
-|--------|-----------|-------------------------------|
-| Rate Limit | 50 requests/sec | 80 requests/sec (8 req/sec × 10 proxy endpoints) |
-| Average Network RTT | ~450ms | ~180ms (edge network acceleration) |
-| HTTP 429 Error Rate | 10-30% | <1% |
-| Concurrent Support | Single endpoint limit | Multi-endpoint load balancing |
-| Geographic Distribution | Limited | 330+ global edge nodes |
-
-#### Core Performance Features
-
-- **Higher Rate Limits**: Intelligent load balancing supports higher concurrent requests than DeepL API
-- **Lower Latency**: Global edge network deployment based on Cloudflare Workers
-- **Zero Cold Start**: Serverless architecture with instant response
-- **Intelligent Caching**: Dual-layer caching system (memory + KV storage) reduces duplicate requests
-
-#### Technical Advantages
-
-- **Intelligent Load Balancing**: Multiple proxy endpoints automatically distribute requests
-- **Dynamic Rate Limiting Algorithm**: Automatically adjusts rate limits based on proxy count
-- **Dual-layer Caching System**: Memory cache + KV storage reduces duplicate requests
-- **Circuit Breaker Mechanism**: Automatic failover for failed endpoints ensures service continuity
-- **Edge Computing**: Global deployment on Cloudflare Workers reduces latency
-
-### Stability Guarantees
-
-- **Avoid HTTP 429 Errors**: Almost completely avoids rate limiting through proxy endpoint rotation and token bucket algorithm
-- **Circuit Breaker Mechanism**: Automatically detects failed endpoints and performs failover
-- **Exponential Backoff Retry**: Intelligent retry mechanism improves success rate
+- Memory and Cloudflare KV cache successful translations.
+- DeepL requests retry transient network and server errors with exponential backoff.
+- An upstream DeepL rate limit is returned to clients as HTTP 429.
 
 ### Security Features
 
+- **Optional API Key Authentication**: Off by default, enabled by setting `API_KEYS`
 - **Input Validation**: Comprehensive parameter validation and text sanitization
 - **Rate Limiting**: Multi-dimensional rate limiting based on client IP and proxy endpoints
 - **CORS Support**: Flexible cross-origin resource sharing configuration
@@ -110,8 +76,6 @@ graph TB
         end
         
         subgraph "Support Systems"
-            ProxyManager[Proxy Manager<br/>& Load Balancer]
-            CircuitBreaker[Circuit Breaker]
             RetryLogic[Retry Logic]
             ErrorHandler[Error Handler]
         end
@@ -126,7 +90,7 @@ graph TB
 
     %% External Services
     subgraph "External Translation APIs"
-        DeepLAPI[DeepL JSONRPC API<br/>www2.deepl.com]
+        DeepLAPI[DeepL translation endpoint]
         GoogleAPI[Google Translate API<br/>translate.google.com]
         XDPL[XDPL Proxy Cluster<br/>Multiple Vercel Instances]
     end
@@ -150,16 +114,15 @@ graph TB
     Cache --> QueryEngine
     Cache --> GoogleService
     
-    QueryEngine --> ProxyManager
+    QueryEngine --> RetryLogic
+    RetryLogic --> DeepLAPI
     GoogleService --> GoogleAPI
+    GoogleService -.-> XDPL
+    XDPL -.-> GoogleAPI
     
-    ProxyManager --> CircuitBreaker
-    CircuitBreaker --> RetryLogic
     RetryLogic --> ErrorHandler
     
     %% External API Connections
-    ProxyManager -.-> XDPL
-    XDPL -.-> DeepLAPI
     
     %% Storage Connections
     Cache -.-> CacheKV
@@ -177,7 +140,7 @@ graph TB
     class APIClient clientClass
     class Router,DeepL,Google,Translate,Debug workerClass
     class CORS,Security,RateLimit,Cache middlewareClass
-    class QueryEngine,GoogleService,ProxyManager,CircuitBreaker,RetryLogic,ErrorHandler serviceClass
+    class QueryEngine,GoogleService,RetryLogic,ErrorHandler serviceClass
     class CacheKV,RateLimitKV,Analytics storageClass
     class DeepLAPI,GoogleAPI,XDPL externalClass
 ```
@@ -397,7 +360,7 @@ Refer to [Advanced Options](https://github.com/Byaidu/PDFMathTranslate?tab=readm
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22.12+
 - Cloudflare Workers account
 - Wrangler CLI
 
@@ -451,26 +414,9 @@ npx wrangler dev
 npx wrangler deploy
 ```
 
-## Proxy Endpoint Deployment
+## Google Proxy Configuration
 
-For optimal performance and stability, it's recommended to deploy as many [XDPL](https://github.com/xixu-me/XDPL) proxy endpoints as possible:
-
-### Quick Deploy XDPL
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/xixu-me/XDPL)
-
-### Configure Proxy Endpoints
-
-1. Deploy multiple XDPL instances
-2. Add the deployed URLs to DeepLX's `PROXY_URLS` environment variable:
-
-```jsonc
-{
-  "vars": {
-    "PROXY_URLS": "https://your-xdpl-1.vercel.app/jsonrpc,https://your-xdpl-2.vercel.app/jsonrpc,https://your-xdpl-3.vercel.app/jsonrpc,https://your-xdpl-n.vercel.app/jsonrpc"
-  }
-}
-```
+`PROXY_URLS` is an optional comma-separated list of origins that serve `/google/translate_a/single`. DeepL requests go directly to the current translation endpoint. Existing `/jsonrpc` proxy URLs are used only for their origin in Google requests.
 
 ## API Reference
 
@@ -614,6 +560,7 @@ Used to verify request format and troubleshoot issues.
 |------|-------------|
 | 200 | Translation successful |
 | 400 | Request parameter error |
+| 401 | Missing or invalid API key (only when `API_KEYS` is set) |
 | 429 | Request rate too high |
 | 500 | Internal server error |
 | 503 | Service temporarily unavailable |
@@ -625,7 +572,40 @@ Used to verify request format and troubleshoot issues.
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `DEBUG_MODE` | Debug mode switch | `false` |
-| `PROXY_URLS` | Proxy endpoint list, comma-separated | None |
+| `PROXY_URLS` | Google proxy origins, comma-separated | None |
+| `API_KEYS` | Accepted API keys, comma-separated. Unset means no authentication | None |
+
+### Optional API Key Authentication
+
+By default DeepLX requires no authentication, and leaving `API_KEYS` unset keeps
+it that way. Setting it turns every endpoint into an authenticated one, which is
+useful for a self-deployed instance on a public domain: an open translation
+endpoint is an API that anyone can use, and their traffic is what gets your
+deployment rate-limited by the upstream provider.
+
+Store the keys as a secret rather than a plaintext var:
+
+```bash
+npx wrangler secret put API_KEYS
+```
+
+Clients may present the key either way:
+
+```bash
+curl -X POST https://your-domain.workers.dev/deepl \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Hello, world!", "source_lang": "EN", "target_lang": "ZH"}'
+
+curl -X POST https://your-domain.workers.dev/deepl \
+  -H "X-API-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Hello, world!", "source_lang": "EN", "target_lang": "ZH"}'
+```
+
+Multiple keys are accepted as a comma-separated list, so a single client can be
+revoked without rotating the keys of the others. Requests without a valid key
+receive HTTP 401.
 
 ### Performance Configuration
 
@@ -691,9 +671,7 @@ npm run test:coverage
 
 #### 1. HTTP 429 errors still occur frequently
 
-- Check if proxy endpoint configuration is correct
-- Increase the number of proxy endpoints
-- Adjust rate limiting configuration
+- Reduce request frequency and retry after the upstream limit resets.
 
 #### 2. Translation results are inaccurate
 

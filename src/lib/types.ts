@@ -14,23 +14,6 @@ export type SourceLang = string | "auto";
 export type TargetLang = string;
 
 /**
- * Raw response parameters from DeepL API
- * Represents the exact structure returned by the translation service
- */
-export type RawResponseParams = {
-  jsonrpc: string;
-  id: number;
-  result: {
-    texts: {
-      text: string;
-    }[];
-    lang: string;
-    lang_is_confident: boolean;
-    detectedLanguages: { unsupported: number } & Record<string, number>;
-  };
-};
-
-/**
  * Request parameters for translation operations
  */
 export type RequestParams = {

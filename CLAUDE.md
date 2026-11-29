@@ -34,9 +34,8 @@ DeepLX is a serverless translation service optimized for Cloudflare Workers. It 
 4. Rate limiting checks (two-level: client IP + proxy backend)
 5. Cache lookup (two-level: in-memory + KV)
 6. If cache miss:
-   - Proxy manager selects available proxy endpoint
-   - Circuit breaker checks if proxy is healthy
-   - Retry logic with exponential backoff
+   - DeepL uses a direct request and retries transient failures
+   - Google can use a configured proxy
    - Translation query to provider (DeepL or Google)
 7. Cache successful translation
 8. Return standardized response
@@ -44,7 +43,7 @@ DeepLX is a serverless translation service optimized for Cloudflare Workers. It 
 ### Core Components
 
 #### Translation Providers
-- **DeepL Query Engine** ([src/lib/query.ts](src/lib/query.ts)): Main translation logic for DeepL using JSONRPC API
+- **DeepL Query Engine** ([src/lib/query.ts](src/lib/query.ts)): Main translation logic for DeepL using its current JSON translation endpoint
 - **Google Translate Service** ([src/lib/services/googleTranslate.ts](src/lib/services/googleTranslate.ts)): Google Translate integration
 
 #### Support Systems
@@ -76,7 +75,7 @@ All endpoints use the same `handleTranslation()` function with a provider parame
 
 Required environment variables in [wrangler.jsonc](wrangler.jsonc):
 - `DEBUG_MODE` - Enable debug endpoint (default: "false")
-- `PROXY_URLS` - Comma-separated list of XDPL proxy endpoints for DeepL
+- `PROXY_URLS` - Optional comma-separated list of Google translation proxy origins
 
 Required KV namespaces:
 - `CACHE_KV` - Translation result cache
